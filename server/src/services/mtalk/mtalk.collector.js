@@ -16,13 +16,18 @@
 //     MTALK_MAX_MESSAGE_FETCHES chamadas por coleta (mtalk.message-sync.js).
 // A autenticacao (URL + token) fica em mtalk.client.js.
 
-const { MAX_TICKETS_PER_SNAPSHOT, getInactivityThresholdMinutes, getMtalkConfig } = require("../../config/monitoring");
+const {
+  MAX_TICKETS_PER_SNAPSHOT,
+  getBusinessHours,
+  getInactivityThresholdMinutes,
+  getMtalkConfig
+} = require("../../config/monitoring");
 const { isMonitoredAttendant, normalizeAttendantName } = require("../attendant-filter");
 const { getAllowedQueues, normalizeQueueName } = require("../queue-filter");
 const { purgeOldReadingsIfDue } = require("../retention.service");
 const { startAttendanceWork } = require("../attendance-analysis.service");
 const { saveSnapshot } = require("../ticket.service");
-const { toZonedIso } = require("../time-zone");
+const { getBusinessWindow, toZonedIso } = require("../time-zone");
 const { startWhatsappAlerts } = require("../whatsapp-alerts.service");
 const { describeSession, getContact, listQueues, listTags, listTickets } = require("./mtalk.client");
 const { dedupeApiTickets, mapApiTicket } = require("./mtalk.mapper");
@@ -102,7 +107,9 @@ async function collectFromMtalk({ persist = true } = {}) {
 
   const totals = computeTotals(tickets, threshold);
 
-  const saved = persist
+  // Fora do expediente nada e gravado (nem alertas nem analise saem de uma
+  // coleta que nao foi gravada).
+  const saved = persist && getBusinessWindow(now).open
     ? await saveSnapshot({ source: "mtalk-api", url: `${config.panelUrl}/tickets`, collectedAt, tickets })
     : null;
 
@@ -168,7 +175,9 @@ function runCollection({ persist = true, reason = "agendada" } = {}) {
 // recorte dele: os numeros da operacao inteira e o diagnostico sao do ADMIN
 // (mesma regra de describeCollectorStatus).
 async function collectForAttendant(attendant) {
-  const reaproveitada = Date.now() - Date.parse(lastRun.finishedAt || "") < ATTENDANT_COLLECT_COOLDOWN_MS;
+  // Fora do expediente nao ha coleta: o botao so devolve a ultima leitura.
+  const reaproveitada =
+    !getBusinessWindow().open || Date.now() - Date.parse(lastRun.finishedAt || "") < ATTENDANT_COLLECT_COOLDOWN_MS;
 
   if (!reaproveitada) {
     await runCollection({ reason: "manual-atendente" });
@@ -196,8 +205,9 @@ function startCollector() {
     return false;
   }
 
+  // Fora do expediente a coleta agendada nem chama o MTalk: nada seria gravado.
   const tick = () =>
-    runCollection({ reason: "agendada" }).catch((error) => {
+    (getBusinessWindow().open ? runCollection({ reason: "agendada" }) : Promise.resolve()).catch((error) => {
       console.error("[MTalk] Falha na coleta:", error.message);
     });
 
@@ -233,10 +243,14 @@ function getCurrentAlerts({ attendant = null } = {}) {
   const ageMs = collection ? Date.now() - new Date(collection.collectedAt).getTime() : null;
   // Leitura velha nao pode continuar gerando alerta como se fosse o agora.
   const staleAfterMs = Math.max(config.collectIntervalMs * 3, 3 * 60 * 1000);
+  // Fora do expediente a coleta pausa; a leitura de antes do fechamento nao pode
+  // continuar alertando, entao ela vale como velha.
+  const outsideBusinessHours = !getBusinessWindow().open;
 
   return {
     collectedAt: collection?.collectedAt || null,
-    stale: ageMs === null || ageMs > staleAfterMs,
+    outsideBusinessHours,
+    stale: outsideBusinessHours || ageMs === null || ageMs > staleAfterMs,
     thresholdMinutes: threshold,
     // Recalculado no recorte: os totais precisam contar o mesmo que as listas.
     totals: collection ? computeTotals(tickets, threshold) : null,
@@ -492,7 +506,8 @@ function describeCollectorStatus({ isAdmin = true } = {}) {
       ultimaExecucao: lastRun
     },
     filasMonitoradas: getAllowedQueues(),
-    limiteInatividadeMinutos: getInactivityThresholdMinutes()
+    limiteInatividadeMinutos: getInactivityThresholdMinutes(),
+    expediente: { janela: getBusinessHours().window, aberto: getBusinessWindow().open }
   };
 
   // Atendente ve o suficiente para saber se a coleta esta de pe; os numeros da

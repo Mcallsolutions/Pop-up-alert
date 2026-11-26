@@ -293,6 +293,9 @@ test.before(async () => {
     OPENAI_MODEL: "modelo-falso",
     OPENAI_TIMEOUT_MS: "5000",
     MONITOR_TIME_ZONE: "America/Sao_Paulo",
+    // Expediente liberado o dia todo: o teste roda em qualquer horario.
+    BUSINESS_HOURS_FROM: "00:00",
+    BUSINESS_HOURS_TO: "00:00",
     INACTIVITY_THRESHOLD_MINUTES: "15",
     RETENTION_DAYS: "90",
     AI_ATTENDANCE_ANALYSIS: "0",

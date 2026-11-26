@@ -96,6 +96,24 @@ function getTimeZone() {
   return String(process.env.MONITOR_TIME_ZONE || "").trim() || DEFAULT_TIME_ZONE;
 }
 
+// Expediente (hora do MONITOR_TIME_ZONE). Fora dele a coleta nao grava nada e o
+// tempo parado nao conta: o ticket que ficou parado a noite comeca o dia com a
+// inatividade zerada (ver mtalk.mapper.js). Inicio igual ao fim = dia todo.
+const DEFAULT_BUSINESS_HOURS_FROM = 8 * 60 + 30;
+const DEFAULT_BUSINESS_HOURS_TO = 22 * 60;
+
+function getBusinessHours() {
+  const fromMinutes = readClockMinutes(process.env.BUSINESS_HOURS_FROM, DEFAULT_BUSINESS_HOURS_FROM);
+  const toMinutes = readClockMinutes(process.env.BUSINESS_HOURS_TO, DEFAULT_BUSINESS_HOURS_TO);
+
+  return {
+    fromMinutes,
+    toMinutes,
+    allDay: fromMinutes === toMinutes,
+    window: `${formatClock(fromMinutes)}-${formatClock(toMinutes)}`
+  };
+}
+
 // Zero e valido: desliga a limpeza e guarda tudo.
 function getRetentionDays() {
   return readNonNegativeInteger(process.env.RETENTION_DAYS, DEFAULT_RETENTION_DAYS);
@@ -257,6 +275,7 @@ function normalizeToken(value) {
 module.exports = {
   MAX_TICKETS_PER_SNAPSHOT,
   getAttendanceConfig,
+  getBusinessHours,
   getInactivityRecordMinutes,
   getInactivityThresholdMinutes,
   getMissingTagListDays,

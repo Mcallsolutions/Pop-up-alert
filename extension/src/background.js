@@ -145,6 +145,7 @@ async function fetchAlerts({ canBeep = false } = {}) {
       lastFetchAt: new Date().toISOString(),
       collectedAt: alerts.collectedAt,
       stale: Boolean(alerts.stale),
+      outsideBusinessHours: Boolean(alerts.outsideBusinessHours),
       totalTickets: Number(totals.totalTickets || 0),
       missingTags: Number(totals.totalWithoutTag || 0),
       withTags: Number(totals.totalWithTag || 0),

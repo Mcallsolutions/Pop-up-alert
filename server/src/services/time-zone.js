@@ -5,7 +5,7 @@
 // data gravada precisa ser a do fuso da operacao — em UTC, uma coleta das 21h
 // cairia no dia seguinte.
 
-const { getTimeZone } = require("../config/monitoring");
+const { getBusinessHours, getTimeZone } = require("../config/monitoring");
 
 function readParts(date, timeZone) {
   const formatter = new Intl.DateTimeFormat("en-CA", {
@@ -53,12 +53,34 @@ function minutesOfDay(date, timeZone = getTimeZone()) {
   return Number(parts.hour) * 60 + Number(parts.minute);
 }
 
+// Expediente em vigor em `date` (BUSINESS_HOURS_FROM/TO, inicio inclusivo e fim
+// exclusivo; janela que atravessa a meia-noite tambem funciona).
+//   open: dentro do expediente.
+//   openedAt: Date em que o expediente corrente abriu (null fora dele ou com o
+//   dia todo liberado). Serve de piso para o tempo parado.
+function getBusinessWindow(date = new Date(), timeZone = getTimeZone()) {
+  const { fromMinutes, toMinutes, allDay } = getBusinessHours();
+  if (allDay) {
+    return { open: true, openedAt: null };
+  }
+
+  const current = minutesOfDay(date, timeZone);
+  const open = fromMinutes < toMinutes ? current >= fromMinutes && current < toMinutes : current >= fromMinutes || current < toMinutes;
+  if (!open) {
+    return { open: false, openedAt: null };
+  }
+
+  const sinceOpening = (current - fromMinutes + 24 * 60) % (24 * 60);
+  return { open: true, openedAt: new Date(Math.floor(date.getTime() / 60000) * 60000 - sinceOpening * 60000) };
+}
+
 function pad(value) {
   return String(value).padStart(2, "0");
 }
 
 module.exports = {
   formatTime,
+  getBusinessWindow,
   minutesOfDay,
   toZonedIso
 };

@@ -32,15 +32,19 @@ router.post("/collect", async (req, res, next) => {
 
     const persist = String(req.query.dryRun || "") !== "1";
     const result = await runCollection({ persist, reason: persist ? "manual" : "manual-dry-run" });
+    // Fora do expediente a coleta le o MTalk mas nao grava: persistido diz o que
+    // de fato aconteceu.
+    const persisted = Boolean(result.snapshot);
     // Quem pede a coleta pelo painel quer ver o resultado nos relatorios agora,
     // e nao a resposta guardada antes dela.
-    if (persist) {
+    if (persisted) {
       clearReportCache();
     }
 
-    res.status(persist ? 201 : 200).json({
+    res.status(persisted ? 201 : 200).json({
       ok: true,
-      persistido: persist,
+      persistido: persisted,
+      foraDoExpediente: persist && !persisted,
       coletadoEm: result.collectedAt,
       totalTickets: result.totalTickets,
       totalWithTag: result.totalWithTag,

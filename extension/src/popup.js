@@ -134,7 +134,9 @@ function renderStatus(status = {}) {
   elements.lastFetchAt.textContent = formatDate(status.lastFetchAt);
   elements.situation.textContent = !status.collectedAt
     ? "Servidor ainda sem coleta"
-    : status.stale
+    : status.outsideBusinessHours
+      ? "Fora do expediente: sem coleta nem alertas"
+      : status.stale
       ? "Coleta desatualizada: alertas ocultos"
       : "Alertas em dia";
   elements.scope.textContent = status.scopeAttendant || "todos os atendentes";

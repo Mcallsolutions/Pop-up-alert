@@ -6,7 +6,7 @@
 
 const { normalizeQueueName } = require("../queue-filter");
 const { normalizeAttendantName } = require("../attendant-filter");
-const { formatTime } = require("../time-zone");
+const { formatTime, getBusinessWindow } = require("../time-zone");
 const { EMPTY_CATALOG, collectTicketTagNames } = require("./mtalk.tags");
 
 const MAX_INACTIVITY_MINUTES = 24 * 60;
@@ -72,12 +72,20 @@ function cleanAttendant(value) {
   return text ? normalizeAttendantName(text).slice(0, 100) : "";
 }
 
+// So o tempo parado DENTRO do expediente conta: o ticket que ficou parado fora
+// dele comeca o expediente em zero, e fora do expediente nada e contado.
 function calculateInactivityMinutes(lastActivityAt, now) {
   if (!lastActivityAt) {
     return null;
   }
 
-  const diffMinutes = Math.floor((now.getTime() - lastActivityAt.getTime()) / 60000);
+  const { open, openedAt } = getBusinessWindow(now);
+  if (!open) {
+    return 0;
+  }
+
+  const countFrom = openedAt && lastActivityAt < openedAt ? openedAt : lastActivityAt;
+  const diffMinutes = Math.floor((now.getTime() - countFrom.getTime()) / 60000);
   if (!Number.isFinite(diffMinutes) || diffMinutes < 0) {
     return 0;
   }
